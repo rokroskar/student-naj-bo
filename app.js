@@ -162,9 +162,11 @@ function renderLists(lists) {
     $('listSelect').append(option);
     const row = document.createElement('div');
     row.className = 'listRow';
+    row.dataset.url = item.url;
     const b = document.createElement('button');
     b.className = 'listItem';
-    b.innerHTML = `<span>${escapeHtml(item.title)}</span><a class="listExternal" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer" title="Open original Radio Študent page" aria-label="Open original Radio Študent page">↗</a>`;
+    const [, when = '', name = item.title] = item.title.match(/^(.*?\d{1,2}\.\d{2}(?:\s*[–-]\s*\d{1,2}\.\d{2})?)\s*\/\s*(.+)$/) || [];
+    b.innerHTML = `<span>${when ? `<span class="listWhen">${escapeHtml(when)}</span>` : ''}<span class="listName">${escapeHtml(name)}</span></span><a class="listExternal" href="${escapeHtml(item.url)}" target="_blank" rel="noreferrer" title="Open original Radio Študent page" aria-label="Open original Radio Študent page">↗</a>`;
     b.addEventListener('click', () => loadTracklist(item.url, item.title));
     b.querySelector('.listExternal').addEventListener('click', ev => ev.stopPropagation());
     const play = document.createElement('button');
@@ -184,9 +186,16 @@ function renderLists(lists) {
     $('lists').append(row);
   }
   updateDayPlayIndicators(state.currentPlayback);
+  markActiveList();
   if (state.currentUrl) $('listSelect').value = state.currentUrl;
   preloadTracklists(lists).then(() => {
     if (state.spotifyToken) preMatchSpotifyForLists(lists);
+  });
+}
+
+function markActiveList() {
+  document.querySelectorAll('.listRow').forEach(row => {
+    row.classList.toggle('active', row.dataset.url === state.currentUrl);
   });
 }
 
@@ -270,6 +279,7 @@ async function loadTracklist(url, knownTitle = '', { force = false } = {}) {
     state.currentUrl = url;
     state.currentTitle = parsed.title || knownTitle || 'Radio Študent tracklist';
     $('listSelect').value = state.currentUrl;
+    markActiveList();
     localStorage.setItem(LAST_TRACKLIST_KEY, JSON.stringify({ url: state.currentUrl, title: state.currentTitle, at: Date.now() }));
     renderTracks();
     setPlaylistStatus(`${state.tracks.length} tracks`);
