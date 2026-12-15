@@ -4,6 +4,8 @@ const QUEUE_SOURCE_KEY = 'rsSpotifyQueueSource:v1';
 const LAST_TRACKLIST_KEY = 'rsLastTracklist:v1';
 const TRACKLIST_CACHE_KEY = 'rsTracklistCache:v2';
 const SPOTIFY_TOKEN_KEY = 'spotifyToken:v1';
+const SAVED_PLAYLISTS_KEY = 'rsSavedPlaylists:v1';
+const SOUNDIIZ_SPOTIFY_TO_QOBUZ = 'https://soundiiz.com/webapp/tools/jobConvertGlobal?source=spotify&destination=qobuz&type=playlist';
 const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 // Optional for GitHub Pages: paste your Spotify app Client ID here.
 // This is not a secret when using PKCE; it is safe to ship in static frontend code.
@@ -26,6 +28,7 @@ $('listSelect').addEventListener('change', () => {
 $('loadUrl').addEventListener('click', () => loadTracklist($('detailUrl').value.trim()));
 $('copyTracks').addEventListener('click', copyTracks);
 $('createPlaylist').addEventListener('click', () => createPlaylistFromCurrentDay($('createPlaylist')));
+$('transferQobuz').addEventListener('click', () => transferCurrentDayToQobuz($('transferQobuz')));
 $('playDay').addEventListener('click', () => {
   const source = getQueueSource();
   if (state.currentPlayback?.is_playing && source?.url === state.currentUrl) return spotifyPlayPause(state.currentPlayback);
@@ -361,7 +364,7 @@ function renderTracks() {
     });
     $('tracks').append(li);
   }
-  $('copyTracks').disabled = $('openSpotify').disabled = $('playDay').disabled = $('createPlaylist').disabled = false;
+  $('copyTracks').disabled = $('openSpotify').disabled = $('playDay').disabled = $('createPlaylist').disabled = $('transferQobuz').disabled = false;
 }
 
 function toggleSpotifyConnection() {
@@ -1050,6 +1053,7 @@ async function createPlaylistFromCurrentDay(button) {
     const uris = await matchCurrentDay({ indicatorEl: button });
     setPlaylistStatus('Creating playlist…');
     const playlist = await createSpotifyPlaylist(uris);
+    rememberSavedPlaylist(playlist, uris.length);
     window.open(playlist.external_urls.spotify, '_blank', 'noreferrer');
     setPlaylistStatus(`Saved ${uris.length}/${state.tracks.length}`);
   } catch (err) {
@@ -1060,6 +1064,62 @@ async function createPlaylistFromCurrentDay(button) {
       button.disabled = !state.tracks.length;
       button.textContent = originalText || 'Save playlist';
       button.title = 'Save playlist';
+    }
+  }
+}
+
+function readSavedPlaylists() {
+  try { return JSON.parse(localStorage.getItem(SAVED_PLAYLISTS_KEY) || '{}'); }
+  catch { return {}; }
+}
+
+function rememberSavedPlaylist(playlist, trackCount) {
+  const saved = readSavedPlaylists();
+  saved[state.currentUrl] = { id: playlist.id, name: playlist.name || state.currentTitle, url: playlist.external_urls?.spotify, trackCount, at: Date.now() };
+  const entries = Object.entries(saved).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 100);
+  localStorage.setItem(SAVED_PLAYLISTS_KEY, JSON.stringify(Object.fromEntries(entries)));
+}
+
+async function transferCurrentDayToQobuz(button) {
+  const originalText = button?.textContent;
+  // Open the tab synchronously inside the click handler so popup blockers allow
+  // it; it is pointed at Soundiiz once the Spotify playlist exists.
+  const win = window.open('', '_blank');
+  if (win) {
+    win.opener = null;
+    win.document.title = 'Preparing playlist…';
+    win.document.body.textContent = 'Saving the playlist to Spotify, then opening Soundiiz…';
+  }
+  try {
+    if (!state.spotifyToken) {
+      win?.close();
+      return connectSpotify();
+    }
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Saving…';
+    }
+    // Soundiiz reads playlists from the user's Spotify library, so the day must
+    // exist there first. Reuse a playlist already saved for this day.
+    let saved = readSavedPlaylists()[state.currentUrl];
+    if (!saved) {
+      const uris = await matchCurrentDay({ indicatorEl: button });
+      setPlaylistStatus('Creating Spotify playlist…');
+      const playlist = await createSpotifyPlaylist(uris);
+      rememberSavedPlaylist(playlist, uris.length);
+      saved = readSavedPlaylists()[state.currentUrl];
+    }
+    if (win) win.location.href = SOUNDIIZ_SPOTIFY_TO_QOBUZ;
+    else window.open(SOUNDIIZ_SPOTIFY_TO_QOBUZ, '_blank', 'noreferrer');
+    setPlaylistStatus(`In Soundiiz, pick “${saved.name}” (${saved.trackCount} tracks)`);
+  } catch (err) {
+    win?.close();
+    setPlaylistStatus(err.message, true);
+  } finally {
+    clearPlaylistProgress();
+    if (button) {
+      button.disabled = !state.tracks.length;
+      button.textContent = originalText || '→ Qobuz';
     }
   }
 }

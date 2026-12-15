@@ -312,8 +312,7 @@ code { font: .88em var(--mono); }
   .urlLoad input { flex-basis: 100%; }
   .urlLoad button { flex: 1; }
   .titleRow { display: grid; }
-  .actions { display: grid; grid-template-columns: auto 1fr 1fr 1fr; }
-  .actions button { padding: .5rem .4rem; }
+  .actions button:not(.playIcon) { flex: 1 1 auto; padding: .5rem .7rem; }
   .nowPlaying { grid-template-columns: 3rem minmax(0, 1fr); bottom: .6rem; width: calc(100% - 1.2rem); }
   .nowPlaying img { width: 3rem; height: 3rem; }
   .nowActions { grid-column: 1 / -1; display: flex; justify-content: center; }
