@@ -214,6 +214,8 @@ h2 { margin: 0; font-size: .78rem; font-weight: 600; color: var(--muted); text-t
 .playlistStatus.withProgress::before { width: 100%; background: var(--surface-3); }
 .playlistStatus.withProgress::after { width: var(--progress, 0%); background: var(--accent); transition: width .2s; }
 .playlistStatus.error { color: var(--danger); }
+.playlistStatus a { color: var(--accent); font-weight: 600; }
+.playlistStatus a:hover { text-decoration: underline; }
 
 .tracks { padding: 0; margin: 0; list-style: none; counter-reset: track; }
 .tracks.empty { padding: 3rem 1rem; text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); font-size: .9rem; }

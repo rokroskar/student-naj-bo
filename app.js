@@ -59,6 +59,16 @@ function setPlaylistStatus(message, isError = false) {
   $('playlistStatus').className = `playlistStatus ${isError ? 'error' : ''}`;
 }
 
+function setPlaylistStatusLink(message, href, label) {
+  setPlaylistStatus(message + ' · ');
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noreferrer';
+  a.textContent = label;
+  $('playlistStatus').append(a);
+}
+
 function setPlaylistProgress(current, total) {
   const pct = total ? Math.max(0, Math.min(100, current / total * 100)) : 0;
   $('playlistStatus').style.setProperty('--progress', `${pct}%`);
@@ -1002,8 +1012,7 @@ async function matchCurrentDay({ indicatorEl = null } = {}) {
 }
 
 async function createSpotifyPlaylist(uris) {
-  const me = await spotifyApi('/me');
-  const playlist = await spotifyApi('/users/' + me.id + '/playlists', {
+  const playlist = await spotifyApi('/me/playlists', {
     method: 'POST',
     body: JSON.stringify({
       name: state.currentTitle || 'Radio Študent tracklist',
@@ -1012,7 +1021,7 @@ async function createSpotifyPlaylist(uris) {
     })
   });
   for (let i = 0; i < uris.length; i += 100) {
-    await spotifyApi('/playlists/' + playlist.id + '/tracks', {
+    await spotifyApi('/playlists/' + playlist.id + '/items', {
       method: 'POST',
       body: JSON.stringify({ uris: uris.slice(i, i + 100) })
     });
@@ -1054,8 +1063,7 @@ async function createPlaylistFromCurrentDay(button) {
     setPlaylistStatus('Creating playlist…');
     const playlist = await createSpotifyPlaylist(uris);
     rememberSavedPlaylist(playlist, uris.length);
-    window.open(playlist.external_urls.spotify, '_blank', 'noreferrer');
-    setPlaylistStatus(`Saved ${uris.length}/${state.tracks.length}`);
+    setPlaylistStatusLink(`Saved ${uris.length}/${state.tracks.length}`, playlist.external_urls.spotify, 'Open in Spotify ↗');
   } catch (err) {
     setPlaylistStatus(err.message, true);
   } finally {
@@ -1081,39 +1089,31 @@ function rememberSavedPlaylist(playlist, trackCount) {
 }
 
 async function transferCurrentDayToQobuz(button) {
-  const originalText = button?.textContent;
-  // Open the tab synchronously inside the click handler so popup blockers allow
-  // it; it is pointed at Soundiiz once the Spotify playlist exists.
-  const win = window.open('', '_blank');
-  if (win) {
-    win.opener = null;
-    win.document.title = 'Preparing playlist…';
-    win.document.body.textContent = 'Saving the playlist to Spotify, then opening Soundiiz…';
+  // Soundiiz reads playlists from the user's Spotify library, so the day must
+  // exist there first. If it already does, open Soundiiz straight from the click
+  // (a real user gesture, so popup blockers allow it). Otherwise save it first
+  // and offer a link: opening a tab after async work gets blocked, and a tab
+  // opened up front leaves this page in the background where browsers throttle it.
+  const saved = readSavedPlaylists()[state.currentUrl];
+  if (saved) {
+    window.open(SOUNDIIZ_SPOTIFY_TO_QOBUZ, '_blank', 'noreferrer');
+    setPlaylistStatus(`In Soundiiz, pick “${saved.name}” (${saved.trackCount} tracks)`);
+    return;
   }
+  const originalText = button?.textContent;
   try {
-    if (!state.spotifyToken) {
-      win?.close();
-      return connectSpotify();
-    }
+    if (!state.spotifyToken) return connectSpotify();
     if (button) {
       button.disabled = true;
       button.textContent = 'Saving…';
     }
-    // Soundiiz reads playlists from the user's Spotify library, so the day must
-    // exist there first. Reuse a playlist already saved for this day.
-    let saved = readSavedPlaylists()[state.currentUrl];
-    if (!saved) {
-      const uris = await matchCurrentDay({ indicatorEl: button });
-      setPlaylistStatus('Creating Spotify playlist…');
-      const playlist = await createSpotifyPlaylist(uris);
-      rememberSavedPlaylist(playlist, uris.length);
-      saved = readSavedPlaylists()[state.currentUrl];
-    }
-    if (win) win.location.href = SOUNDIIZ_SPOTIFY_TO_QOBUZ;
-    else window.open(SOUNDIIZ_SPOTIFY_TO_QOBUZ, '_blank', 'noreferrer');
-    setPlaylistStatus(`In Soundiiz, pick “${saved.name}” (${saved.trackCount} tracks)`);
+    const uris = await matchCurrentDay({ indicatorEl: button });
+    setPlaylistStatus('Creating Spotify playlist…');
+    const playlist = await createSpotifyPlaylist(uris);
+    rememberSavedPlaylist(playlist, uris.length);
+    const name = playlist.name || state.currentTitle;
+    setPlaylistStatusLink(`Saved “${name}” to Spotify (${uris.length} tracks)`, SOUNDIIZ_SPOTIFY_TO_QOBUZ, 'Transfer in Soundiiz ↗');
   } catch (err) {
-    win?.close();
     setPlaylistStatus(err.message, true);
   } finally {
     clearPlaylistProgress();
